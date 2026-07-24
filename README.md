@@ -1,69 +1,100 @@
-# phoneapp-dev-harness
+# 個人開発ポータル (Dev Portal)
 
-個人開発アプリの開発サイクルを Claude Code + Codex CLI で回すための **Claude Code Skills 一式**。
-このリポジトリを GitHub の Template repository として新規プロジェクトを作れば、
-セットアップ済みの開発ワークフローがそのまま使える状態になる。
+個人アプリ開発のための管理ポータル（Tauri デスクトップアプリ）。
+開発中プロダクト・タスクの管理と、**SNS投稿の下書き生成**を行います。
 
-## 役割分担
+生成には、すでにインストール済みの **Claude Code (`claude`) / Codex (`codex`) CLI** を
+バックグラウンドで呼び出します。ローカルCLIの既存ログインを利用するため、
+**追加のAPI従量課金は発生しません。**
+
+> このリポジトリは **アプリ本体（ツール）** と、Claude Code + Codex で開発サイクルを回す
+> **開発ワークフロー（`.claude/skills/`）** を同居させています。ワークフローの詳細は後半の
+> [開発ワークフロー](#開発ワークフロー) と [CLAUDE.md](CLAUDE.md) を参照してください。
+
+## 機能
+
+- **ダッシュボード** — プロジェクト数・開発中・未完了タスク・下書き数の集計、エンジン検出状況
+- **SNS投稿ジェネレーター (MVP)** — トピック / トーン / X・Instagram を選ぶと、
+  投稿文・ハッシュタグ・画像コンセプト・画像生成AI用プロンプト・alt テキストを提案。
+  ワンクリックコピー、下書き保存に対応。
+  > 画像そのものは生成しません（Claude/Codex はテキスト生成のため）。
+  > 画像は「コンセプト＋生成AI用プロンプト」を提示するので、お好みの画像生成AIに貼り付けてください。
+- **プロジェクト管理** — アプリ単位のステータス（アイデア/開発中/リリース済/停止中）とタスクのチェックリスト
+- **設定** — 生成エンジンの切替、発信者・プロダクトの背景（投稿の文脈に反映）
+
+データはローカルの app data ディレクトリに JSON で保存されます（外部送信なし）。
+
+## 前提
+
+- Node.js / Rust ツールチェーン
+- `claude` または `codex` CLI がインストールされ、ログイン済みで PATH にあること
+
+## 開発
+
+```bash
+npm install
+npm run tauri dev      # 開発起動（ホットリロード）
+npm run tauri build    # 配布用ビルド
+```
+
+## アーキテクチャ
+
+| レイヤ | 技術 | 役割 |
+| --- | --- | --- |
+| フロント | React + TypeScript + Vite + Tailwind CSS v4 | 画面・状態管理 |
+| バック | Rust (Tauri v2) | CLIサブプロセス起動、ローカルJSON保存 |
+
+主要な Rust コマンド（`src-tauri/src/lib.rs`）:
+
+- `check_engines` — `claude` / `codex` の存在確認
+- `run_agent(engine, prompt)` — CLIを非対話モードで起動し出力を返す
+  （claude: `claude -p --output-format text` / codex: `codex exec --skip-git-repo-check --output-last-message`）
+- `store_get` / `store_set` — app data 配下の JSON 読み書き
+
+## ロードマップ（案）
+
+- [ ] GUIからの Claude Code / Codex エージェント操作（ログのストリーム表示）
+- [ ] X API 連携による自動投稿（要 開発者登録）
+- [ ] 画像生成AI連携（プロンプト → 画像）
+- [ ] プロジェクトと投稿の紐付け・投稿履歴
+
+---
+
+## 開発ワークフロー
+
+このリポジトリには、個人開発の開発サイクルを Claude Code + Codex CLI で回すための
+**Claude Code Skills 一式**（`.claude/skills/`）が入っています。役割分担は次のとおり。
 
 | フェーズ | 担当 | 手段 |
 |---|---|---|
 | 要件定義・設計 | Claude Code | 対話 + `dev-workflow` スキル |
 | 実装（コーディング） | Codex | `mcp__codex__codex`（MCP経由） |
-| 評価（コードレビュー・テスト・受け入れ基準・セキュリティ） | Claude Code | `dev-workflow` スキル |
+| 評価（レビュー・テスト・受け入れ基準・セキュリティ） | Claude Code | `dev-workflow` スキル |
 | リリース準備 | Claude Code | `dev-workflow` スキル |
-| SNS告知素材（投稿文・バナー・コンセプト画像） | Codex | `codex exec`（`app-release-promo` スキル経由） |
+| SNS告知素材（投稿文・バナー・コンセプト画像） | Codex | `app-release-promo` スキル |
 
-Claude Code はプロダクションコードを直接書かず、要件定義・設計・評価・リリース準備に専念する。
-実装は常に Codex に委任する。詳細な手順は各スキルの `SKILL.md` を参照。
+- `.claude/skills/dev-workflow/` — 要件定義→設計→実装委任→評価→リリース準備の手順とテンプレート
+- `.claude/skills/app-release-promo/` — SNS告知素材（投稿文・バナー画像・コンセプト画像）生成
 
-## 含まれるもの
+原則の詳細は [CLAUDE.md](CLAUDE.md)、各手順は
+[`dev-workflow/SKILL.md`](.claude/skills/dev-workflow/SKILL.md) と
+[`app-release-promo/SKILL.md`](.claude/skills/app-release-promo/SKILL.md) を参照。
 
-```
-.claude/skills/
-├── dev-workflow/         # 要件定義→設計→実装委任→評価→リリース準備の一連の手順
-│   ├── SKILL.md
-│   └── templates/        # 要件定義書・設計書・評価レポートのテンプレート
-└── app-release-promo/    # SNS告知素材（投稿文・バナー画像・コンセプト画像）生成
-    ├── SKILL.md
-    ├── templates/
-    └── scripts/
-```
+### このマシンで一度だけのセットアップ
 
-## 前提セットアップ（このマシンで一度だけ）
-
-このリポジトリをテンプレートから作成しただけでは動かない部分がある。以下はリポジトリ単位ではなく
-**マシン単位**の設定なので、初めてこのハーネスを使うマシンごとに一度だけ実行する。
-
-### 1. Codex CLI のインストールとログイン
+ワークフロー（特に実装委任）を使うには、マシン単位で以下を一度だけ設定します。
 
 ```bash
+# 1. Codex CLI（未導入なら）
 npm i -g @openai/codex
-codex login
-codex login status   # "Logged in using ChatGPT" と表示されればOK
-```
+codex login          # "Logged in using ChatGPT" になればOK
 
-`Failed to create session: Operation not permitted` が出た場合:
-
-```bash
-sudo chown -R $(whoami) ~/.codex
-```
-
-### 2. Codex MCP サーバーをユーザースコープで登録
-
-`dev-workflow` スキルは `mcp__codex__codex` / `mcp__codex__codex-reply` ツールを使って実装を
-Codex に委任する。プロジェクトごとの `.mcp.json` ではなく、ユーザースコープ（マシン全体）で
-一度登録すれば、このハーネスから作った全プロジェクトで共通して使える。
-
-```bash
+# 2. Codex MCP サーバーをユーザースコープで登録（プロジェクトごとの .mcp.json は使わない）
 claude mcp add codex -s user -- codex mcp-server
-claude mcp list   # codex が "✔ Connected" になっていればOK
+claude mcp list      # codex が "✔ Connected" ならOK
 ```
 
-### 3. `app-release-promo` 用の Playwright（初回利用時に自動 or 手動でセットアップ）
-
-バナー画像のHTML→PNG変換に Playwright を使う。スキル同梱の仮想環境として、初回利用時に
-以下を実行する（`app-release-promo/SKILL.md` の手順内でも案内される）。
+`app-release-promo` のバナー画像生成（HTML→PNG）は Playwright を使います。初回のみ:
 
 ```bash
 cd .claude/skills/app-release-promo
@@ -72,39 +103,15 @@ python3 -m venv .venv
 ./.venv/bin/python -m playwright install chromium
 ```
 
-## 使い方
+### 使い方
 
-### 新規プロジェクトの作成
+Claude Code のセッション内で「〇〇機能を実装したい」「この要件で開発を進めて」のように
+話しかければ `dev-workflow` が、「リリース告知素材作って」で `app-release-promo` が
+自動的にトリガーされます。ワークフローの生成物は次に置かれます。
 
-GitHub上で **Use this template** ボタンから新規リポジトリを作成するか、CLIなら:
-
-```bash
-gh repo create <new-repo-name> --template toshimaru-dev/phoneapp-dev-harness --clone
-cd <new-repo-name>
 ```
-
-前提セットアップ（上記）が済んでいるマシンであれば、`claude` を起動してそのまま使える。
-
-### ワークフローの実行
-
-Claude Code のセッション内で、機能追加や新規開発の依頼を通常どおり話しかければ
-`dev-workflow` スキルが自動的にトリガーされる（例:「〇〇機能を実装したい」「この要件で開発を進めて」）。
-
-1. 要件定義（`docs/dev-workflow/{機能名}/requirements.md` を作成、内容を確認）
-2. 設計（`docs/dev-workflow/{機能名}/design.md` を作成、Codexへの実装指示を含む）
-3. 実装をCodexに委任（`mcp__codex__codex` 呼び出し、完了までポーリングではなく1回の呼び出しで待機）
-4. 評価（コードレビュー・テスト・受け入れ基準・セキュリティレビュー。不合格なら3へ差し戻し）
-5. リリース準備（CHANGELOG・PR説明の下書きなど）
-
-リリース告知素材が必要な場合は「リリース告知素材作って」のように話しかければ
-`app-release-promo` スキルがトリガーされる。
-
-## トラブルシューティング
-
-各スキルの `SKILL.md` 末尾にトラブルシューティング表がある。マシン単位のセットアップに関する
-問題は主に上記「前提セットアップ」を参照。
-
-## 設計背景
-
-このハーネスの元になった設計インプットは [`docs/skill-spec.md`](docs/skill-spec.md) に残している
-（`app-release-promo` スキルの詳細設計仕様書）。
+docs/dev-workflow/{機能名}/
+    ├── requirements.md
+    ├── design.md
+    └── evaluation.md
+```
